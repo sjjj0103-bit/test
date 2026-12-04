@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연가 다 쓰기 계산기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 다정하지만 정확한 교무실 도구. 숫자는 크게, 말은 짧게.
+   IDEA: 교실 칠판 + 출근부. 칠판엔 "남는 연가", 아래 출근부엔 날짜별 계획.
+   PICTURE: 칠판 위 분필 숫자로 쓴 남는 연가와, 다 쓰는 정도를 보여주는 분필 막대.
+   COLOUR and TYPE: 칠판 초록 #22423a, 종이 흰색, 분필 노랑 #f4c430 하나. Do Hyeon 숫자 + Noto Sans KR 본문.
+   LAYOUT: 위 칠판 띠(입력+결과), 아래 달력과 선택한 날 패널, 맨 아래 계획 목록. 600px 아래는 한 줄로 쌓기. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121a17);--ink:light-dark(#1b2420,#e9efe9);--mute:light-dark(#5d6b65,#9fb0a8);
+--board:light-dark(#22423a,#183029);--chalk:#f4f1e6;--gold:#f4c430;--goldink:#3a2c00;
+--line:light-dark(#dfe6e2,#2a3833);--soft:light-dark(#f3f6f4,#1a2420);--hol:light-dark(#c8372d,#ff7a6e);--red:light-dark(#c8372d,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.board{background:var(--board);color:var(--chalk);border-bottom:10px solid #8a6a43}
+h1{font:400 clamp(32px,5vw,48px)/1.05 "Do Hyeon",sans-serif;margin:0 0 6px;text-wrap:balance}
+.sub{margin:0 0 24px;opacity:.82;max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,4vw,48px);align-items:stretch}
+.inbox{background:rgba(255,255,255,.07);border:1px dashed rgba(244,241,230,.35);border-radius:14px;padding:20px}
+.inbox label{display:block;font-weight:500;margin-bottom:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.num{display:flex;align-items:center;gap:6px}
+.num input{width:76px;height:48px;font:400 26px "Do Hyeon",sans-serif;text-align:center;border-radius:10px;border:2px solid rgba(244,241,230,.5);background:transparent;color:var(--chalk)}
+.num input:focus{outline:3px solid var(--gold);outline-offset:2px}
+.hint{font-size:14px;opacity:.78;margin:12px 0 0}
+.result{display:flex;flex-direction:column;justify-content:center}
+.result .lbl{font-size:17px;opacity:.85}
+.big{font:400 clamp(44px,8vw,84px)/1 "Do Hyeon",sans-serif;margin:6px 0 10px;white-space:nowrap}
+.big.zero{color:var(--gold)}.big.over{color:#ff9d8f}
+.meter{height:18px;border-radius:9px;background:rgba(244,241,230,.15);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold);border-radius:9px;transition:width .4s}
+.mrow{display:flex;justify-content:space-between;font-size:14px;opacity:.85;margin-top:6px;gap:10px;flex-wrap:wrap}
+.tip{margin-top:14px;font-size:16px;background:rgba(244,241,230,.1);border-radius:10px;padding:10px 14px}
+.tip b{color:var(--gold)}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn-gold{background:var(--gold);color:var(--goldink);border-color:var(--gold);font-weight:700}
+.btn-ghost{background:transparent;color:var(--chalk);border-color:rgba(244,241,230,.5)}
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}
+.calhead h2{font:400 32px/1.05 "Do Hyeon",sans-serif;margin:0}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{text-align:center;font-size:14px;color:var(--mute);padding:4px 0}
+.dow.sun,.d.sun .n,.d.hol .n{color:var(--hol)}
+.d{position:relative;min-height:84px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:6px;text-align:left;display:flex;flex-direction:column;gap:2px;min-width:0}
+.d .n{font-weight:700;font-size:15px}
+.d .hn{font-size:13px;color:var(--hol);line-height:1.2;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.d .use{align-self:flex-start;background:var(--gold);color:var(--goldink);font-weight:700;font-size:13px;border-radius:6px;padding:0 6px;white-space:nowrap}
+.d .use.full{background:var(--board);color:var(--chalk)}
+.d .left{margin-top:auto;font-size:13px;letter-spacing:-.02em;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d.off{background:var(--soft);color:var(--mute)}
+.d.past{opacity:.38;cursor:default}
+.d.today{border-color:var(--board);box-shadow:inset 0 0 0 1.5px var(--board)}
+.d.sel{outline:3px solid var(--gold);outline-offset:1px}
+.d.blank{border:0;background:none}
+.d.plan{background:light-dark(#fff8e1,#2a2614)}
+.panel{background:var(--soft);border-radius:14px;padding:20px;align-self:start;position:sticky;top:16px}
+.panel h3{font:400 28px/1.1 "Do Hyeon",sans-serif;margin:0 0 4px}
+.panel .pv{margin:0 0 14px;color:var(--mute)}
+.panel .pv b{color:var(--ink)}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips button{text-align:left;padding:8px 12px;line-height:1.3}
+.chips button small{display:block;color:var(--mute);font-size:13px}
+.chips button.on{background:var(--gold);border-color:var(--gold);color:var(--goldink)}
+.chips button.on small{color:var(--goldink)}
+.custom{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.custom input{height:44px;font:inherit;font-size:16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.empty{color:var(--mute)}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:14px;color:var(--mute);font-weight:500}
+td.r,th.r{text-align:right;white-space:nowrap}
+.listhead{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}
+.listhead h2{font:400 32px/1.05 "Do Hyeon",sans-serif;margin:0}
+.note{font-size:14px;color:var(--mute);max-width:70ch}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--board);color:var(--chalk);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+@media(max-width:860px){.grid,.main{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+@media(max-width:600px){.d{min-height:58px;padding:4px}.d .left,.d .hn{display:none}.d .use{font-size:13px;padding:0 4px}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band board">
+ <div class="wrap">
+  <h1>연가 다 쓰기 계산기</h1>
+  <p class="sub">퇴근 16:40 기준. 조퇴·연가를 합쳐 <b>8시간 = 연가 1일</b>로 계산해요. 달력에서 날짜를 누르고 몇 시에 나갈지 고르면 남는 연가가 바로 바뀝니다.</p>
+  <div class="grid">
+   <div class="inbox">
+    <label>오늘 아침 기준, 내 남은 연가</label>
+    <div class="row">
+     <span class="num"><input id="inD" type="number" min="0" max="40" inputmode="numeric" aria-label="남은 일"> 일</span>
+     <span class="num"><input id="inH" type="number" min="0" max="7" inputmode="numeric" aria-label="남은 시간"> 시간</span>
+     <span class="num"><input id="inM" type="number" min="0" max="59" step="10" inputmode="numeric" aria-label="남은 분"> 분</span>
+    </div>
+    <p class="hint">나이스 → 복무 → 개인근무상황 조회에서 "잔여 연가"를 그대로 옮겨 적으세요. 입력값은 이 브라우저에 저장돼요.</p>
+    <div class="row" style="margin-top:14px">
+     <button class="btn-gold" id="auto">남은 연가 자동으로 나눠 쓰기</button>
+     <button class="btn-ghost" id="reset">계획 모두 지우기</button>
+    </div>
+   </div>
+   <div class="result">
+    <div class="lbl" id="endLbl">계획대로 쓰면 12월 31일에 남는 연가</div>
+    <div class="big" id="big">–</div>
+    <div class="meter" aria-hidden="true"><i id="bar" style="width:0"></i></div>
+    <div class="mrow"><span id="usedTxt"></span><span id="haveTxt"></span></div>
+    <div class="tip" id="tip"></div>
+   </div>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap main">
+  <section>
+   <div class="calhead">
+    <button id="prev" aria-label="이전 달">‹ 이전</button>
+    <h2 id="mon"></h2>
+    <button id="next" aria-label="다음 달">다음 ›</button>
+   </div>
+   <div class="cal" id="cal"></div>
+   <p class="note">노란 표시 = 그날 쓰는 시간, 아래 작은 글씨 = 그날까지 쓰고 남는 연가. 빨간 날은 공휴일(참고용)이에요. 방학·재량휴업일처럼 출근 안 하는 날은 "출근 안 함"으로 표시하면 자동 분배에서 빠져요.</p>
+  </section>
+  <aside class="panel" id="panel"></aside>
+ </div>
+</main>
+
+<section class="band" style="padding-top:0">
+ <div class="wrap">
+  <div class="listhead">
+   <h2>나의 사용 계획</h2>
+   <button id="copy">목록 복사하기</button>
+  </div>
+  <div id="list"></div>
+  <p class="note">계산 방법: 근무 08:40~16:40(8시간). 15:40 퇴근 = 조퇴 1시간, 14:40 퇴근 = 2시간 … 조퇴·외출·지참 시간을 합쳐 8시간이 되면 연가 1일이 줄어요. 연가는 해마다 1월 1일에 새로 생기니, 올해 것은 12월 31일까지 쓰는 게 목표예요. 수업일 조퇴는 학교장 허가가 필요하니 학교 복무 지침을 꼭 확인하세요.</p>
+ </div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const DAY=480, END_H=16, END_M=40;
+const HOL={"2026-12-25":"성탄절","2027-01-01":"신정","2027-02-06":"설날 연휴","2027-02-07":"설날","2027-02-08":"설날 연휴","2027-02-09":"대체공휴일","2027-03-01":"삼일절","2027-05-05":"어린이날","2027-05-13":"부처님오신날","2027-06-06":"현충일","2027-08-15":"광복절","2027-08-16":"대체공휴일","2027-09-14":"추석 연휴","2027-09-15":"추석","2027-09-16":"추석 연휴","2027-10-03":"개천절","2027-10-04":"대체공휴일","2027-10-09":"한글날","2027-10-11":"대체공휴일","2027-12-25":"성탄절","2027-12-27":"대체공휴일"};
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const DOW=['일','월','화','수','목','금','토'];
+const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());const TK=key(today);
+const YEAR=today.getFullYear();const LAST=new Date(YEAR,11,31);
+
+let st={d:'',h:'',m:'',plans:{},off:{}};
+try{const s=JSON.parse(localStorage.getItem('yeonga-v1')||'null');if(s&&s.year===YEAR)st=Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('yeonga-v1',JSON.stringify(Object.assign({year:YEAR},st)))}catch(e){}};
+
+function fmt(min,short){
+ const neg=min<0;min=Math.abs(Math.round(min));
+ const d=Math.floor(min/DAY),h=Math.floor(min%DAY/60),m=min%60;
+ let p=[];
+ if(short){if(d)p.push(d+'일');if(h)p.push(h+'h');if(m)p.push(m+'m');if(!p.length)p.push('0');}
+ else{if(d)p.push(d+'일');if(h)p.push(h+'시간');if(m)p.push(m+'분');if(!p.length)p.push('0일');}
+ return (neg?'−':'')+p.join(short?'':' ');
+}
+const leaveAt=min=>{const t=END_H*60+END_M-min;return pad(Math.floor(t/60))+':'+pad(t%60)};
+const useLabel=min=>min>=DAY?'연가 1일':leaveAt(min)+' 퇴근';
+const useShort=min=>min>=DAY?'연가':(min%60?Math.floor(min/60)+'h'+(min%60)+'m':(min/60)+'h');
+const isWork=k=>{const d=parse(k);const w=d.getDay();return w>0&&w<6&&!HOL[k]&&!st.off[k]};
+const start=()=>Number(st.d||0)*DAY+Number(st.h||0)*60+Number(st.m||0);
+const planKeys=()=>Object.keys(st.plans).filter(k=>k>=TK&&k<=key(LAST)).sort();
+function leftAfter(k){let r=start();for(const p of planKeys()){if(p<=k)r-=st.plans[p]}return r}
+
+let view=new Date(today.getFullYear(),today.getMonth(),1);
+let sel=null;
+
+function renderTop(){
+ const S=start(),used=planKeys().reduce((a,k)=>a+st.plans[k],0),end=S-used;
+ const big=$('big');big.textContent=fmt(end);
+ big.className='big'+(end===0&&S>0?' zero':end<0?' over':'');
+ $('bar').style.width=(S?Math.min(100,used/S*100):0)+'%';
+ $('usedTxt').textContent='계획한 사용 '+fmt(used);
+ $('haveTxt').textContent='가진 연가 '+fmt(S);
+ const free=workdaysFrom().filter(k=>!st.plans[k]);
+ let t;
+ if(!S)t='먼저 왼쪽에 남은 연가를 입력해 주세요.';
+ else if(end===0)t='<b>완벽해요!</b> 계획대로면 올해 연가를 딱 0으로 다 씁니다.';
+ else if(end<0)t='<b>'+fmt(-end)+' 초과</b>예요. 몇 날의 조퇴 시간을 줄여 주세요.';
+ else if(!free.length)t='남은 출근일이 없어요. 이미 잡은 날의 조퇴 시간을 늘려야 해요.';
+ else{const per=end/free.length;t='아직 계획 없는 출근일 <b>'+free.length+'일</b>. 하루 평균 <b>'+fmt(Math.ceil(per/10)*10)+'</b>씩 조퇴하면 다 써요 (≈ '+leaveAt(Math.min(DAY,Math.ceil(per/10)*10))+' 퇴근).'}
+ $('tip').innerHTML=t;
+}
+function workdaysFrom(){
+ const out=[];const d=new Date(today);
+ const pastEnd=now.getHours()*60+now.getMinutes()>=END_H*60+END_M;
+ if(pastEnd)d.setDate(d.getDate()+1);
+ for(;d<=LAST;d.setDate(d.getDate()+1)){const k=key(d);if(isWork(k))out.push(k)}
+ return out;
+}
+function renderCal(){
+ const y=view.getFullYear(),m=view.getMonth();
+ $('mon').textContent=y+'년 '+(m+1)+'월';
+ $('prev').disabled=y===today.getFullYear()&&m===today.getMonth();
+ $('next').disabled=y===YEAR&&m===11;
+ const first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();
+ let h=DOW.map((w,i)=>'<div class="dow'+(i===0?' sun':'')+'">'+w+'</div>').join('');
+ for(let i=0;i<first;i++)h+='<div class="d blank"></div>';
+ for(let i=1;i<=n;i++){
+  const dt=new Date(y,m,i),k=key(dt),w=dt.getDay(),past=k<TK,p=st.plans[k];
+  let c='d';if(w===0)c+=' sun';if(HOL[k])c+=' hol';if(w===6||w===0||HOL[k]||st.off[k])c+=' off';
+  if(past)c+=' past';if(k===TK)c+=' today';if(k===sel)c+=' sel';if(p)c+=' plan';
+  let inner='<span class="n">'+i+'</span>';
+  if(HOL[k])inner+='<span class="hn">'+HOL[k]+'</span>';
+  else if(st.off[k])inner+='<span class="hn" style="color:var(--mute)">출근 안 함</span>';
+  if(p)inner+='<span class="use'+(p>=DAY?' full':'')+'">'+useShort(p)+'</span>';
+  if(p&&!past)inner+='<span class="left">'+fmt(leftAfter(k),true)+'</span>';
+  h+=past?'<div class="'+c+'">'+inner+'</div>':'<button class="'+c+'" data-k="'+k+'" aria-label="'+(m+1)+'월 '+i+'일">'+inner+'</button>';
+ }
+ $('cal').innerHTML=h;
+}
+const OPTS=[60,120,180,240,300,360,DAY];
+function renderPanel(){
+ const P=$('panel');
+ if(!sel){P.innerHTML='<h3>날짜를 눌러 보세요</h3><p class="pv">달력에서 조퇴할 날을 고르면 몇 시에 나갈지 정할 수 있어요.</p><p class="empty">오늘: '+(today.getMonth()+1)+'월 '+today.getDate()+'일 ('+DOW[today.getDay()]+')</p>';return}
+ const d=parse(sel),cur=st.plans[sel]||0,w=d.getDay();
+ const weekend=w===0||w===6||HOL[sel];
+ const before=leftAfter(sel)+cur;
+ let h='<h3>'+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+DOW[w]+')</h3>';
+ h+='<p class="pv">'+(cur?'이날 <b>'+useLabel(cur)+'</b> → 남는 연가 <b>'+fmt(before-cur)+'</b>':'아직 계획 없음 · 이날까지 남는 연가 <b>'+fmt(before)+'</b>')+'</p>';
+ if(weekend)h+='<p class="pv">'+(HOL[sel]||'주말')+'이라 보통 연가를 쓰지 않는 날이에요.</p>';
+ h+='<div class="chips">';
+ h+='<button data-v="0" class="'+(!cur?'on':'')+'">안 씀<small>남음 '+fmt(before,true)+'</small></button>';
+ for(const v of OPTS)h+='<button data-v="'+v+'" class="'+(cur===v?'on':'')+'">'+(v>=DAY?'연가 하루':leaveAt(v)+' 퇴근')+'<small>'+(v>=DAY?'8시간':'조퇴 '+v/60+'시간')+' → 남음 '+fmt(before-v,true)+'</small></button>';
+ h+='</div>';
+ h+='<div class="custom"><label for="ct">직접 입력 퇴근 시각</label><input id="ct" type="time" min="08:40" max="16:30" step="600" value="'+(cur&&cur<DAY?leaveAt(cur):'')+'"><button id="ctb">적용</button></div>';
+ h+='<div class="custom"><button id="offb">'+(st.off[sel]?'출근하는 날로 되돌리기':'출근 안 함(방학·재량휴업)으로 표시')+'</button></div>';
+ P.innerHTML=h;
+}
+function renderList(){
+ const ks=planKeys();
+ if(!ks.length){$('list').innerHTML='<p class="empty">아직 계획이 없어요. 달력에서 날짜를 누르거나 "자동으로 나눠 쓰기"를 눌러 보세요.</p>';return}
+ let r=start();
+ let h='<table class="stack"><thead><tr><th>날짜</th><th>사용</th><th class="r">쓰는 시간</th><th class="r">사용 후 남는 연가</th></tr></thead><tbody>';
+ for(const k of ks){const d=parse(k),v=st.plans[k];r-=v;
+  h+='<tr><td>'+(d.getMonth()+1)+'/'+d.getDate()+' ('+DOW[d.getDay()]+')</td><td>'+(v>=DAY?'연가(하루)':'조퇴 · '+leaveAt(v)+' 퇴근')+'</td><td class="r">'+fmt(v)+'</td><td class="r"'+(r<0?' style="color:var(--red)"':'')+'>'+fmt(r)+'</td></tr>'}
+ $('list').innerHTML=h+'</tbody></table>';
+}
+function all(){renderTop();renderCal();renderPanel();renderList();save()}
+function setPlan(k,v){if(v>0)st.plans[k]=Math.min(DAY,v);else delete st.plans[k];all()}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
+
+for(const id of['inD','inH','inM']){const f=id==='inD'?'d':id==='inH'?'h':'m';$(id).value=st[f];
+ $(id).addEventListener('input',e=>{st[f]=e.target.value;renderTop();renderCal();renderPanel();renderList();save()})}
+$('cal').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;sel=b.dataset.k;renderCal();renderPanel();if(innerWidth<860)$('panel').scrollIntoView({behavior:'smooth',block:'start'})});
+$('panel').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||!sel)return;
+ if(b.dataset.v!==undefined)return setPlan(sel,Number(b.dataset.v));
+ if(b.id==='ctb'){const v=$('ct').value;if(!v)return toast('시각을 먼저 골라 주세요');const[H,M]=v.split(':').map(Number);const min=END_H*60+END_M-(H*60+M);if(min<=0||min>DAY)return toast('08:40~16:30 사이로 입력해 주세요');return setPlan(sel,min)}
+ if(b.id==='offb'){if(st.off[sel])delete st.off[sel];else{st.off[sel]=1;delete st.plans[sel]}all()}
+});
+$('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);renderCal()};
+$('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);renderCal()};
+$('reset').onclick=()=>{if(!planKeys().length)return;const bak=JSON.stringify(st.plans);st.plans={};all();
+ const e=$('toast');e.innerHTML='계획을 지웠어요. <button id="undo" style="margin-left:8px;min-height:32px;pointer-events:auto">되돌리기</button>';e.classList.add('show');e.style.pointerEvents='auto';
+ clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('show');e.style.pointerEvents='none'},5000);
+ $('undo').onclick=()=>{st.plans=JSON.parse(bak);all();e.classList.remove('show');e.style.pointerEvents='none'}};
+$('auto').onclick=()=>{
+ const S=start();if(!S)return toast('남은 연가를 먼저 입력해 주세요');
+ const used=planKeys().reduce((a,k)=>a+st.plans[k],0);let L=S-used;
+ if(L<=0)return toast('이미 다 쓰는 계획이에요');
+ const days=workdaysFrom().filter(k=>!st.plans[k]);
+ if(!days.length)return toast('계획 없는 출근일이 없어요');
+ const n=days.length,add={};
+ if(L>=n*DAY){for(const k of days)add[k]=DAY;L-=n*DAY}
+ else{let hrs=Math.floor(L/60),rest=L%60,i=0;
+  // 1시간 단위로 뒤쪽 날부터 고르게 채우고, 남는 분은 가장 늦은 날에 얹기
+  while(hrs>0){const k=days[n-1-(i%n)];add[k]=(add[k]||0)+60;hrs--;i++}
+  if(rest){const k=days.slice().reverse().find(k=>(add[k]||0)+rest<=DAY);if(k)add[k]=(add[k]||0)+rest}
+  L=0}
+ Object.assign(st.plans,add);all();
+ toast(L>0?'출근일이 모자라 '+fmt(L)+'은 남아요':Object.keys(add).length+'일에 나눠 넣었어요');
+};
+$('copy').onclick=async()=>{
+ const ks=planKeys();if(!ks.length)return toast('복사할 계획이 없어요');
+ let r=start();const t=ks.map(k=>{const d=parse(k),v=st.plans[k];r-=v;return (d.getMonth()+1)+'/'+d.getDate()+'('+DOW[d.getDay()]+') '+(v>=DAY?'연가 1일':'조퇴 '+leaveAt(v)+' 퇴근 ('+fmt(v)+')')+' → 남음 '+fmt(r)}).join('\n');
+ try{await navigator.clipboard.writeText(t);toast('복사했어요')}catch(e){toast('복사가 막혀 있어요')}
+};
+all();
+}
+</script>
+</body>
+</html>
